@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "modinauta",
-  "compatibility_date": "2026-12-17",
+  "compatibility_date": "2026-12-18",
   "main": "./worker/index.ts",
   "assets": {
     "not_found_handling": "single-page-application",

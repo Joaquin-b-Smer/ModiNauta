@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="10%" r="60%">
+      <stop offset="0%" stop-color="#FACC15" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#0A0A0A" stop-opacity="0" />
+    </radialGradient>
+    <pattern id="dots" width="32" height="32" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#FACC15" fill-opacity="0.14" />
+    </pattern>
+  </defs>
+  <rect width="1200" height="630" fill="#0A0A0A" />
+  <rect width="1200" height="630" fill="url(#dots)" />
+  <rect width="1200" height="630" fill="url(#glow)" />
+
+  <!-- Top pill -->
+  <rect x="80" y="76" width="430" height="44" rx="22" fill="#FACC15" fill-opacity="0.14" stroke="#FACC15" stroke-opacity="0.45" />
+  <text x="295" y="104" text-anchor="middle" fill="#FACC15" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="700">Diseño de Espacios con IA Gratuita • JoApps</text>
+
+  <!-- Home Brand Icon -->
+  <rect x="80" y="156" width="84" height="84" rx="22" fill="#FACC15" />
+  <path d="M97 200 L122 179 L147 200" fill="none" stroke="#0A0A0A" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M104 196 V220 H140 V196" fill="none" stroke="#0A0A0A" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+  <rect x="116" y="206" width="12" height="14" rx="2" fill="#0A0A0A" />
+
+  <!-- Brand Name -->
+  <text x="190" y="218" font-family="system-ui, -apple-system, sans-serif" font-size="64" font-weight="800" fill="#FFFFFF">Modi<tspan fill="#FACC15">Nauta</tspan></text>
+  <rect x="570" y="176" width="76" height="34" rx="17" fill="#10B981" fill-opacity="0.18" stroke="#10B981" stroke-opacity="0.5" />
+  <text x="608" y="199" text-anchor="middle" fill="#34D399" font-family="system-ui, sans-serif" font-size="18" font-weight="700">V1.0</text>
+
+  <!-- Main Headline -->
+  <text x="80" y="325" font-family="system-ui, -apple-system, sans-serif" font-size="44" font-weight="800" fill="#FFFFFF">Imaginá cómo quedaría tu espacio</text>
+  <text x="80" y="382" font-family="system-ui, -apple-system, sans-serif" font-size="44" font-weight="800" fill="#FACC15">antes de hacer el cambio, con IA gratis.</text>
+
+  <!-- Feature Chips -->
+  <g font-family="system-ui, sans-serif" font-size="19" font-weight="700">
+    <rect x="80" y="435" width="185" height="46" rx="12" fill="#18181B" stroke="#27272A" />
+    <text x="172" y="465" text-anchor="middle" fill="#E4E4E7">18 Ideas IA</text>
+
+    <rect x="280" y="435" width="215" height="46" rx="12" fill="#18181B" stroke="#27272A" />
+    <text x="387" y="465" text-anchor="middle" fill="#E4E4E7">Antes / Después</text>
+
+    <rect x="510" y="435" width="255" height="46" rx="12" fill="#18181B" stroke="#27272A" />
+    <text x="637" y="465" text-anchor="middle" fill="#E4E4E7">Presupuesto ARS/USD</text>
+
+    <rect x="780" y="435" width="245" height="46" rx="12" fill="#10B981" fill-opacity="0.14" stroke="#10B981" stroke-opacity="0.45" />
+    <text x="902" y="465" text-anchor="middle" fill="#34D399">Sin guardar tus fotos</text>
+  </g>
+
+  <!-- Footer -->
+  <text x="80" y="562" font-family="system-ui, sans-serif" font-size="22" font-weight="600" fill="#A1A1AA">modinauta.joapps.com.ar  •  by JoApps</text>
+</svg>

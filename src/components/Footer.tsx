@@ -3,6 +3,7 @@ import { translations, type Lang } from "../i18n/translations";
 
 export function Footer({ lang }: { lang: Lang }) {
   const t = translations[lang];
+  const langSuffix = lang === "en" ? "/en" : "";
 
   return (
     <footer className="mt-20 border-t border-zinc-200/80 bg-zinc-50/70 dark:border-zinc-800/80 dark:bg-zinc-950/60">
@@ -21,13 +22,18 @@ export function Footer({ lang }: { lang: Lang }) {
           <p className="mb-4 text-center font-display text-sm font-bold text-zinc-900 dark:text-zinc-100">
             {t.footerMore}
           </p>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
             {t.apps.map((app) => {
               const prefix = app.name.replace(/Nauta$/, "");
+              const baseUrl = app.url.replace(/\/+$/, "");
+              const href =
+                lang === "en" && !baseUrl.includes("verinauta")
+                  ? `${baseUrl}/en`
+                  : app.url;
               return (
                 <a
                   key={app.name}
-                  href={app.url}
+                  href={href}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="nauta-card nauta-card-interactive group flex flex-col justify-between p-4"
@@ -53,7 +59,7 @@ export function Footer({ lang }: { lang: Lang }) {
         <div className="flex flex-col items-center justify-between gap-2 border-t border-zinc-200/70 pt-6 text-xs text-zinc-500 sm:flex-row dark:border-zinc-800/80 dark:text-zinc-400">
           <span>{t.footerCopyright}</span>
           <a
-            href="https://joapps.com.ar"
+            href={`https://joapps.com.ar${langSuffix}`}
             target="_blank"
             rel="noopener noreferrer"
             className="font-semibold transition hover:text-zinc-900 dark:hover:text-[#FACC15]"

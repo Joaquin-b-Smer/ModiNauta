@@ -140,6 +140,11 @@ export const translations = {
         url: "https://pdfnauta.joapps.com.ar/",
         desc: "Suite PDF local: unir, separar, comprimir, firmar y OCR sin subir archivos.",
       },
+      {
+        name: "VozNauta",
+        url: "https://voznauta.joapps.com.ar/",
+        desc: "Transcriptor de voz a texto 100% local con Whisper IA y subtítulos SRT.",
+      },
     ],
   },
   en: {
@@ -280,6 +285,11 @@ export const translations = {
         name: "PDFNauta",
         url: "https://pdfnauta.joapps.com.ar/",
         desc: "Local PDF suite: merge, split, compress, sign, and OCR with zero uploads.",
+      },
+      {
+        name: "VozNauta",
+        url: "https://voznauta.joapps.com.ar/",
+        desc: "100% local Whisper AI speech-to-text, WhatsApp notes & SRT subtitles.",
       },
     ],
   },

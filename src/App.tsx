@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ShieldCheck, Smartphone, Sparkles, X, Zap } from "lucide-react";
 import { BudgetSection } from "./components/BudgetSection";
 import { EditorWorkspace, type SessionVersion } from "./components/EditorWorkspace";
@@ -11,7 +11,15 @@ import { SmartDropzone } from "./components/SmartDropzone";
 import { getDemoBudget } from "./data/demoBudget";
 import { MODIFICATION_PRESETS, type ModificationPreset } from "./data/presets";
 import { translations, type Lang } from "./i18n/translations";
+import { trackPageView } from "./lib/analytics";
 import { requestBudget, requestModification, type BudgetEstimate } from "./lib/api";
+import {
+  buildModiNautaJsonLd,
+  matchSeoRoute,
+  SEO_ROUTES,
+  SITE_URL,
+  type SeoRouteDefinition,
+} from "./lib/seoRoutes";
 import {
   loadImageElement,
   prepareImageForUpload,
@@ -30,15 +38,33 @@ interface LoadedBaseImage {
 }
 
 export default function App() {
-  const [lang, setLang] = useState<Lang>(() => {
-    try {
-      const saved = localStorage.getItem("modinauta-lang");
-      if (saved === "en" || saved === "es") return saved;
-    } catch {
-      // Ignore storage errors
+  const initialResolved = useMemo(() => {
+    const matched = matchSeoRoute(window.location.pathname);
+    if (window.location.pathname !== "/" && window.location.pathname !== "") {
+      return { route: matched, lang: matched.lang };
     }
-    return "es";
-  });
+    let resolvedLang: Lang = "es";
+    if (window.location.search.includes("lang=en")) {
+      resolvedLang = "en";
+    } else {
+      try {
+        const saved = localStorage.getItem("modinauta-lang");
+        if (saved === "en" || saved === "es") resolvedLang = saved;
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    const routeForLang =
+      resolvedLang === matched.lang
+        ? matched
+        : SEO_ROUTES.find(
+            (r) => r.path === (resolvedLang === "en" ? matched.altEnPath : matched.altEsPath)
+          ) || matched;
+    return { route: routeForLang, lang: resolvedLang };
+  }, []);
+
+  const [activeRoute, setActiveRoute] = useState<SeoRouteDefinition>(initialResolved.route);
+  const [lang, setLang] = useState<Lang>(initialResolved.lang);
 
   const [theme, setTheme] = useState<"dark" | "light">(() => {
     if (typeof document !== "undefined" && document.documentElement.classList.contains("light")) {
@@ -70,14 +96,90 @@ export default function App() {
 
   const t = translations[lang];
 
+  const navigateToSeoRoute = useCallback((route: SeoRouteDefinition) => {
+    setActiveRoute(route);
+    setLang(route.lang);
+    try {
+      if (window.location.pathname !== route.path) {
+        window.history.pushState({}, "", route.path);
+      }
+    } catch {
+      // Ignore history errors
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
+  const handleChangeLang = useCallback(
+    (nextLang: Lang) => {
+      const targetPath = nextLang === "es" ? activeRoute.altEsPath : activeRoute.altEnPath;
+      const targetRoute = SEO_ROUTES.find((r) => r.path === targetPath) || matchSeoRoute(targetPath);
+      setActiveRoute(targetRoute);
+      setLang(nextLang);
+      try {
+        if (window.location.pathname !== targetRoute.path) {
+          window.history.replaceState({}, "", targetRoute.path);
+        }
+      } catch {
+        // Ignore history errors
+      }
+    },
+    [activeRoute]
+  );
+
   useEffect(() => {
+    const onPopState = () => {
+      const matched = matchSeoRoute(window.location.pathname);
+      setActiveRoute(matched);
+      setLang(matched.lang);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  useEffect(() => {
+    const canonicalUrl = activeRoute.path === "/" ? SITE_URL : `${SITE_URL}${activeRoute.path}`;
+    const esUrl = activeRoute.altEsPath === "/" ? SITE_URL : `${SITE_URL}${activeRoute.altEsPath}`;
+    const enUrl = `${SITE_URL}${activeRoute.altEnPath}`;
+
     document.documentElement.lang = lang;
+    document.title = activeRoute.title;
+
+    const setMeta = (selector: string, content: string) => {
+      const el = document.querySelector(selector);
+      if (el) el.setAttribute("content", content);
+    };
+    const setLink = (selector: string, href: string) => {
+      const el = document.querySelector(selector);
+      if (el) el.setAttribute("href", href);
+    };
+
+    setMeta('meta[name="description"]', activeRoute.description);
+    setMeta('meta[name="keywords"]', activeRoute.keywords);
+    setMeta('meta[property="og:title"]', activeRoute.title);
+    setMeta('meta[property="og:description"]', activeRoute.description);
+    setMeta('meta[property="og:url"]', canonicalUrl);
+    setMeta('meta[property="og:locale"]', lang === "es" ? "es_AR" : "en_US");
+    setMeta('meta[property="og:locale:alternate"]', lang === "es" ? "en_US" : "es_AR");
+    setMeta('meta[name="twitter:title"]', activeRoute.title);
+    setMeta('meta[name="twitter:description"]', activeRoute.description);
+
+    setLink('link[rel="canonical"]', canonicalUrl);
+    setLink('link[rel="alternate"][hreflang="es"]', esUrl);
+    setLink('link[rel="alternate"][hreflang="en"]', enUrl);
+    setLink('link[rel="alternate"][hreflang="x-default"]', esUrl);
+
+    const jsonLdEl = document.getElementById("modinauta-jsonld");
+    if (jsonLdEl) {
+      jsonLdEl.textContent = JSON.stringify(buildModiNautaJsonLd(activeRoute));
+    }
+
     try {
       localStorage.setItem("modinauta-lang", lang);
     } catch {
       // Ignore storage errors
     }
-  }, [lang]);
+    trackPageView(activeRoute.path, activeRoute.title, lang);
+  }, [lang, activeRoute]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -343,7 +445,7 @@ export default function App() {
     <div className="flex min-h-screen flex-col">
       <Header
         lang={lang}
-        onChangeLang={setLang}
+        onChangeLang={handleChangeLang}
         theme={theme}
         onToggleTheme={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
         onResetHome={handleResetHome}
@@ -402,13 +504,13 @@ export default function App() {
               </span>
 
               <h1 className="font-display text-3xl leading-[1.1] font-extrabold tracking-tight text-zinc-950 sm:text-5xl dark:text-white">
-                {t.heroTitleBefore}
-                <span className="text-[#CA8A04] dark:text-[#FACC15]">{t.heroTitleHighlight}</span>
-                {t.heroTitleAfter}
+                {activeRoute.h1Before}
+                <span className="text-[#CA8A04] dark:text-[#FACC15]">{activeRoute.h1Highlight}</span>
+                {activeRoute.h1After}
               </h1>
 
               <p className="max-w-2xl text-sm leading-relaxed text-zinc-600 sm:text-base dark:text-zinc-400">
-                {t.heroDesc}
+                {activeRoute.subtitle}
               </p>
 
               <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -493,6 +595,42 @@ export default function App() {
 
         {/* FAQ */}
         <FaqSection lang={lang} />
+
+        {/* Crawlable SEO Direct Links */}
+        <section className="space-y-4">
+          <h2 className="text-center font-display text-base font-extrabold tracking-tight text-zinc-950 sm:text-lg dark:text-white">
+            {lang === "es"
+              ? "Accesos directos por ambiente (IA gratuita)"
+              : "Direct shortcuts by space (free AI)"}
+          </h2>
+          <nav
+            aria-label={lang === "es" ? "Accesos directos" : "Direct shortcuts"}
+            className="flex flex-wrap items-center justify-center gap-2"
+          >
+            {SEO_ROUTES.filter((r) => r.lang === lang).map((route) => {
+              const isCurrent = route.path === activeRoute.path;
+              return (
+                <a
+                  key={route.path}
+                  href={route.path}
+                  onClick={(e) => {
+                    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                      e.preventDefault();
+                      navigateToSeoRoute(route);
+                    }
+                  }}
+                  className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                    isCurrent
+                      ? "border-[#FACC15] bg-[#FACC15] font-bold text-zinc-950 shadow-xs"
+                      : "border-zinc-200 bg-white text-zinc-700 hover:border-[#FACC15]/60 hover:text-zinc-950 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:text-white"
+                  }`}
+                >
+                  {route.shortLabel}
+                </a>
+              );
+            })}
+          </nav>
+        </section>
       </main>
 
       <Footer lang={lang} />

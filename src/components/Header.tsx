@@ -17,13 +17,14 @@ export function Header({
   onResetHome,
 }: HeaderProps) {
   const t = translations[lang];
+  const joappsUrl = lang === "en" ? "https://joapps.com.ar/en" : "https://joapps.com.ar";
 
   return (
     <header className="sticky top-0 z-40 border-b border-zinc-200/80 bg-[#FAFAFA]/85 backdrop-blur-md dark:border-zinc-800/80 dark:bg-[#0A0A0A]/85">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-1.5 px-3 sm:h-[74px] sm:gap-2 sm:px-6">
         {/* Left: JoApps official logo (dark pill in light mode like PDFNauta, clean in dark mode) */}
         <a
-          href="https://joapps.com.ar"
+          href={joappsUrl}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex shrink-0 items-center rounded-xl bg-zinc-950 px-2.5 py-1.5 shadow-sm transition hover:scale-[1.02] hover:opacity-95 sm:rounded-2xl sm:px-4 sm:py-2 dark:bg-transparent dark:px-0 dark:py-0 dark:shadow-none"

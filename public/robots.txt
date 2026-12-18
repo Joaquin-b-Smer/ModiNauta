@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://modinauta.joapps.com.ar/sitemap.xml
