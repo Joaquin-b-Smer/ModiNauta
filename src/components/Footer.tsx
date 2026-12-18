@@ -1,0 +1,67 @@
+import { ArrowUpRight, ShieldCheck } from "lucide-react";
+import { translations, type Lang } from "../i18n/translations";
+
+export function Footer({ lang }: { lang: Lang }) {
+  const t = translations[lang];
+
+  return (
+    <footer className="mt-20 border-t border-zinc-200/80 bg-zinc-50/70 dark:border-zinc-800/80 dark:bg-zinc-950/60">
+      <div className="mx-auto max-w-6xl space-y-8 px-4 py-12 sm:px-6">
+        <div className="flex flex-col items-center gap-2 text-center">
+          <span className="nauta-emerald-badge inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold">
+            <ShieldCheck className="h-3.5 w-3.5" />
+            {t.badgePrivacy}
+          </span>
+          <p className="max-w-2xl text-xs leading-relaxed text-zinc-600 sm:text-sm dark:text-zinc-400">
+            {t.footerPrivacy}
+          </p>
+        </div>
+
+        <div>
+          <p className="mb-4 text-center font-display text-sm font-bold text-zinc-900 dark:text-zinc-100">
+            {t.footerMore}
+          </p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {t.apps.map((app) => {
+              const prefix = app.name.replace(/Nauta$/, "");
+              return (
+                <a
+                  key={app.name}
+                  href={app.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="nauta-card nauta-card-interactive group flex flex-col justify-between p-4"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display text-sm font-extrabold text-zinc-950 dark:text-white">
+                        {prefix}
+                        <span className="text-[#CA8A04] dark:text-[#FACC15]">Nauta</span>
+                      </span>
+                      <ArrowUpRight className="h-4 w-4 text-zinc-400 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#CA8A04] dark:group-hover:text-[#FACC15]" />
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+                      {app.desc}
+                    </p>
+                  </div>
+                </a>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex flex-col items-center justify-between gap-2 border-t border-zinc-200/70 pt-6 text-xs text-zinc-500 sm:flex-row dark:border-zinc-800/80 dark:text-zinc-400">
+          <span>{t.footerCopyright}</span>
+          <a
+            href="https://joapps.com.ar"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold transition hover:text-zinc-900 dark:hover:text-[#FACC15]"
+          >
+            joapps.com.ar
+          </a>
+        </div>
+      </div>
+    </footer>
+  );
+}
