@@ -219,8 +219,8 @@ export function EditorWorkspace({
                   appName="ModiNauta"
                   forceDark
                   className="mt-4 max-w-xs"
-                  messageEs="Mantener la IA gratis y sin guardar tus fotos es posible si"
-                  messageEn="Keeping this AI free without storing your photos works when you"
+                  messageEs="Mantenemos la IA gratis y sin guardar tus fotos."
+                  messageEn="We keep this AI free without storing your photos."
                 />
               </div>
             )}
