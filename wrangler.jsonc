@@ -11,6 +11,14 @@
     "binding": "AI",
     "remote": true
   },
+  "vars": {
+    "ARS_PER_USD": "1650",
+    "ALLOWED_ORIGINS": "https://modinauta.joapps.com.ar",
+    "MODIFY_RATE_LIMIT_PER_MIN": "6",
+    "MODIFY_RATE_LIMIT_PER_DAY": "40",
+    "BUDGET_RATE_LIMIT_PER_MIN": "10",
+    "BUDGET_RATE_LIMIT_PER_DAY": "50"
+  },
   "observability": {
     "enabled": true,
     "traces": {

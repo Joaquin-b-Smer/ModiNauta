@@ -9,11 +9,224 @@ export interface ModifyRequestMeta {
 const MODEL_ID = "@cf/black-forest-labs/flux-2-klein-4b" as const;
 const BUDGET_MODEL_ID = "@cf/meta/llama-3.3-70b-instruct-fp8-fast" as const;
 const DEFAULT_ARS_PER_USD = 1650;
+const DEFAULT_ALLOWED_ORIGINS = ["https://modinauta.joapps.com.ar"];
+const DEFAULT_MODIFY_PER_MIN = 6;
+const DEFAULT_MODIFY_PER_DAY = 40;
+const DEFAULT_BUDGET_PER_MIN = 10;
+const DEFAULT_BUDGET_PER_DAY = 50;
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB (client compresses to ~60-200 KB)
+const MAX_BUDGET_BYTES = 16 * 1024; // 16 KB JSON cap
 const MIN_DIM = 256;
 const MAX_DIM = 768;
 const MAX_PROMPT_LENGTH = 600;
 const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const MAX_ISOLATE_COUNTERS = 2000;
+
+type WorkerEnv = Omit<
+  Env,
+  | "ARS_PER_USD"
+  | "ALLOWED_ORIGINS"
+  | "MODIFY_RATE_LIMIT_PER_MIN"
+  | "MODIFY_RATE_LIMIT_PER_DAY"
+  | "BUDGET_RATE_LIMIT_PER_MIN"
+  | "BUDGET_RATE_LIMIT_PER_DAY"
+> & {
+  ARS_PER_USD?: string;
+  ALLOWED_ORIGINS?: string;
+  MODIFY_RATE_LIMIT_PER_MIN?: string;
+  MODIFY_RATE_LIMIT_PER_DAY?: string;
+  BUDGET_RATE_LIMIT_PER_MIN?: string;
+  BUDGET_RATE_LIMIT_PER_DAY?: string;
+};
+
+const isolateCounters = new Map<string, { count: number; expiresAt: number }>();
+
+function readPositiveInt(value: string | undefined, fallback: number, min: number, max: number): number {
+  if (!value) return fallback;
+  const parsed = Number.parseInt(value.trim(), 10);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, parsed));
+}
+
+function getAllowedOrigins(env: WorkerEnv): Set<string> {
+  const raw = env.ALLOWED_ORIGINS?.trim();
+  const list = raw
+    ? raw
+        .split(",")
+        .map((s) => s.trim().replace(/\/+$/, ""))
+        .filter(Boolean)
+    : DEFAULT_ALLOWED_ORIGINS;
+  return new Set(list);
+}
+
+function isLocalOrigin(origin: string): boolean {
+  return /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+}
+
+function checkAllowedOrigin(
+  request: Request,
+  url: URL,
+  env: WorkerEnv
+): { allowed: boolean; origin: string | null } {
+  const rawOrigin = request.headers.get("origin");
+  const origin = rawOrigin ? rawOrigin.trim().replace(/\/+$/, "") : null;
+  const secFetchSite = request.headers.get("sec-fetch-site")?.toLowerCase() ?? "";
+  const allowedSet = getAllowedOrigins(env);
+  const requestOrigin = url.origin.replace(/\/+$/, "");
+
+  if (origin) {
+    if (origin === requestOrigin || allowedSet.has(origin) || isLocalOrigin(origin)) {
+      return { allowed: true, origin };
+    }
+    return { allowed: false, origin };
+  }
+
+  // Modern browsers always send Origin on POST fetch; allow same-origin Sec-Fetch-Site as fallback.
+  if (secFetchSite === "same-origin") {
+    return { allowed: true, origin: requestOrigin };
+  }
+
+  return { allowed: false, origin: null };
+}
+
+async function hashClientIp(request: Request): Promise<string> {
+  const ip =
+    request.headers.get("cf-connecting-ip")?.trim() ||
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "unknown";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`mn:${ip}`));
+  const bytes = new Uint8Array(digest);
+  let hex = "";
+  for (let i = 0; i < 8; i++) {
+    hex += bytes[i].toString(16).padStart(2, "0");
+  }
+  return hex;
+}
+
+async function incrementWindow(
+  cacheKeyUrl: string,
+  windowSec: number,
+  ctx: ExecutionContext
+): Promise<number> {
+  const now = Date.now();
+  const bucket = Math.floor(now / (windowSec * 1000));
+  const expiresAt = (bucket + 1) * windowSec * 1000;
+  const key = `${cacheKeyUrl}?b=${bucket}`;
+
+  let localCount = 0;
+  const existing = isolateCounters.get(key);
+  if (existing && existing.expiresAt > now) {
+    localCount = existing.count;
+  }
+
+  let cacheCount = 0;
+  let cache: Cache | null = null;
+  const cacheReq = new Request(key, { method: "GET" });
+  try {
+    cache = caches.default;
+    const hit = await cache.match(cacheReq);
+    if (hit) {
+      const parsed = Number.parseInt(await hit.text(), 10);
+      if (Number.isFinite(parsed) && parsed > 0) cacheCount = parsed;
+    }
+  } catch {
+    cache = null;
+  }
+
+  const nextCount = Math.max(localCount, cacheCount) + 1;
+
+  if (isolateCounters.size >= MAX_ISOLATE_COUNTERS) {
+    for (const [k, v] of isolateCounters) {
+      if (v.expiresAt <= now) isolateCounters.delete(k);
+    }
+    if (isolateCounters.size >= MAX_ISOLATE_COUNTERS) {
+      isolateCounters.clear();
+    }
+  }
+  isolateCounters.set(key, { count: nextCount, expiresAt });
+
+  if (cache) {
+    const ttl = Math.max(1, Math.ceil((expiresAt - now) / 1000));
+    const putPromise = cache
+      .put(
+        cacheReq,
+        new Response(String(nextCount), {
+          headers: { "cache-control": `public, max-age=${ttl}` },
+        })
+      )
+      .catch(() => undefined);
+    ctx.waitUntil(putPromise);
+  }
+
+  return nextCount;
+}
+
+async function checkRateLimit(
+  request: Request,
+  endpoint: "modify" | "budget",
+  limits: { perMin: number; perDay: number },
+  ctx: ExecutionContext
+): Promise<{ ok: true; ipHash: string; headers: Record<string, string> } | { ok: false; response: Response }> {
+  const ipHash = await hashClientIp(request);
+  const base = `https://rate-limit.modinauta.internal/${endpoint}/${ipHash}`;
+  const now = Date.now();
+
+  const [minCount, dayCount] = await Promise.all([
+    incrementWindow(`${base}/m`, 60, ctx),
+    incrementWindow(`${base}/d`, 86400, ctx),
+  ]);
+
+  if (minCount > limits.perMin) {
+    const retryAfter = Math.max(5, Math.ceil((60_000 - (now % 60_000)) / 1000));
+    console.warn(JSON.stringify({ event: "rate_limited", endpoint, window: "minute", ipHash, count: minCount }));
+    return {
+      ok: false,
+      response: jsonResponse(
+        {
+          code: "RATE_LIMITED",
+          error: `Demasiadas solicitudes seguidas. Esperá ${retryAfter} segundos y volvé a intentar.`,
+          retryAfter,
+        },
+        429,
+        {
+          "retry-after": String(retryAfter),
+          "x-ratelimit-limit": String(limits.perMin),
+          "x-ratelimit-remaining": "0",
+        }
+      ),
+    };
+  }
+
+  if (dayCount > limits.perDay) {
+    const retryAfter = Math.max(60, Math.ceil((86_400_000 - (now % 86_400_000)) / 1000));
+    console.warn(JSON.stringify({ event: "rate_limited", endpoint, window: "day", ipHash, count: dayCount }));
+    return {
+      ok: false,
+      response: jsonResponse(
+        {
+          code: "RATE_LIMITED",
+          error: `Alcanzaste el límite diario gratuito (${limits.perDay} usos por día) para cuidar la cuota compartida. Volvé mañana.`,
+          retryAfter,
+        },
+        429,
+        {
+          "retry-after": String(retryAfter),
+          "x-ratelimit-limit": String(limits.perDay),
+          "x-ratelimit-remaining": "0",
+        }
+      ),
+    };
+  }
+
+  return {
+    ok: true,
+    ipHash,
+    headers: {
+      "x-ratelimit-limit": String(limits.perMin),
+      "x-ratelimit-remaining": String(Math.max(0, limits.perMin - minCount)),
+    },
+  };
+}
 
 function snapDimension(value: unknown, fallback: number): number {
   const parsed = typeof value === "string" ? Number.parseInt(value, 10) : fallback;
@@ -66,6 +279,7 @@ function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string,
     headers: {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
       ...extraHeaders,
     },
   });
@@ -126,7 +340,7 @@ function classifyAiError(err: unknown): { status: number; code: string; message:
   };
 }
 
-async function handleModify(request: Request, env: Env): Promise<Response> {
+async function handleModify(request: Request, env: WorkerEnv): Promise<Response> {
   const startedAt = Date.now();
   const contentType = request.headers.get("content-type") ?? "";
 
@@ -365,8 +579,16 @@ function parseJsonString(text: string): Record<string, unknown> | null {
   }
 }
 
-async function handleBudget(request: Request, env: Env): Promise<Response> {
+async function handleBudget(request: Request, env: WorkerEnv): Promise<Response> {
   const startedAt = Date.now();
+  const arsPerUsd = readPositiveInt(env.ARS_PER_USD, DEFAULT_ARS_PER_USD, 100, 100_000);
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader) {
+    const declaredLength = Number.parseInt(contentLengthHeader, 10);
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_BUDGET_BYTES) {
+      return jsonResponse({ code: "PAYLOAD_TOO_LARGE", error: "Solicitud demasiado grande." }, 413);
+    }
+  }
   let body: Record<string, unknown>;
   try {
     const parsed: unknown = await request.json();
@@ -403,11 +625,11 @@ async function handleBudget(request: Request, env: Env): Promise<Response> {
   const systemPrompt = [
     "You are an expert 2026 home-improvement cost estimator for ModiNauta.",
     "Given a requested room/space modification, estimate the TOTAL retail cost range (materials/products only, excluding optional professional labor unless specifically requested) in TWO markets separately:",
-    `1) Argentina in Argentine Pesos (ARS), based on typical 2026 Mercado Libre Argentina retail prices (exchange reference: ${DEFAULT_ARS_PER_USD} ARS = 1 USD).`,
+    `1) Argentina in Argentine Pesos (ARS), based on typical 2026 Mercado Libre Argentina retail prices (exchange reference: ${arsPerUsd} ARS = 1 USD).`,
     "2) International/US in US Dollars (USD), based on typical 2026 Amazon.com retail prices.",
     "CRITICAL PRICING RULES:",
     "- Use FULL integers with ALL zeros (example: 950000 for 950 thousand ARS, NEVER 950). Round ARS to the nearest 1000 and USD to whole integers.",
-    "- Keep ARS consistent with 2026 Argentine prices (roughly 0.9x to 1.4x of USD * 1650 for goods).",
+    `- Keep ARS consistent with 2026 Argentine prices (roughly 0.9x to 1.4x of USD * ${arsPerUsd} for goods).`,
     "- Do NOT include URLs, store links, or itemized line lists—only the combined total range, a brief 1-sentence summary of what the estimate covers, and a short practical 1-sentence tip.",
     "2026 REAL-WORLD REFERENCE ANCHORS (do NOT underestimate!):",
     "- Wooden pergola kit (~3x2.5m): $420-$800 USD | 700000-1300000 ARS",
@@ -441,14 +663,14 @@ async function handleBudget(request: Request, env: Env): Promise<Response> {
     let usdMin = clampMoney(parsed?.usdMin, 500_000);
     let usdMax = clampMoney(parsed?.usdMax, 500_000);
 
-    if (usdMin === 0 && arsMin > 0) usdMin = Math.max(1, Math.round(arsMin / DEFAULT_ARS_PER_USD));
-    if (usdMax === 0 && arsMax > 0) usdMax = Math.max(usdMin, Math.round(arsMax / DEFAULT_ARS_PER_USD));
+    if (usdMin === 0 && arsMin > 0) usdMin = Math.max(1, Math.round(arsMin / arsPerUsd));
+    if (usdMax === 0 && arsMax > 0) usdMax = Math.max(usdMin, Math.round(arsMax / arsPerUsd));
     // Guard against outdated/pre-inflation ARS figures from the LLM
-    if (usdMin > 0 && (arsMin === 0 || arsMin < usdMin * DEFAULT_ARS_PER_USD * 0.75)) {
-      arsMin = Math.max(1000, Math.round((usdMin * DEFAULT_ARS_PER_USD) / 1000) * 1000);
+    if (usdMin > 0 && (arsMin === 0 || arsMin < usdMin * arsPerUsd * 0.75)) {
+      arsMin = Math.max(1000, Math.round((usdMin * arsPerUsd) / 1000) * 1000);
     }
-    if (usdMax > 0 && (arsMax === 0 || arsMax < usdMax * DEFAULT_ARS_PER_USD * 0.75)) {
-      arsMax = Math.max(arsMin, Math.round((usdMax * DEFAULT_ARS_PER_USD) / 1000) * 1000);
+    if (usdMax > 0 && (arsMax === 0 || arsMax < usdMax * arsPerUsd * 0.75)) {
+      arsMax = Math.max(arsMin, Math.round((usdMax * arsPerUsd) / 1000) * 1000);
     }
     if (arsMax < arsMin) [arsMin, arsMax] = [arsMax, arsMin];
     if (usdMax < usdMin) [usdMin, usdMax] = [usdMax, usdMin];
@@ -502,7 +724,7 @@ async function handleBudget(request: Request, env: Env): Promise<Response> {
       arsMax,
       usdMin,
       usdMax,
-      exchangeRef: DEFAULT_ARS_PER_USD,
+      exchangeRef: arsPerUsd,
       durationMs,
       model: "Llama 3.3 70B",
     });
@@ -522,8 +744,12 @@ async function handleBudget(request: Request, env: Env): Promise<Response> {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
+    const modifyPerMin = readPositiveInt(env.MODIFY_RATE_LIMIT_PER_MIN, DEFAULT_MODIFY_PER_MIN, 1, 120);
+    const modifyPerDay = readPositiveInt(env.MODIFY_RATE_LIMIT_PER_DAY, DEFAULT_MODIFY_PER_DAY, 1, 5000);
+    const budgetPerMin = readPositiveInt(env.BUDGET_RATE_LIMIT_PER_MIN, DEFAULT_BUDGET_PER_MIN, 1, 120);
+    const budgetPerDay = readPositiveInt(env.BUDGET_RATE_LIMIT_PER_DAY, DEFAULT_BUDGET_PER_DAY, 1, 5000);
 
     if (url.pathname === "/api/health" && request.method === "GET") {
       return jsonResponse({
@@ -538,34 +764,78 @@ export default {
           minDimension: MIN_DIM,
           maxDimension: MAX_DIM,
           maxPromptLength: MAX_PROMPT_LENGTH,
+          modifyPerMin,
+          modifyPerDay,
+          budgetPerMin,
+          budgetPerDay,
         },
       });
     }
 
-    if (url.pathname === "/api/modify") {
-      if (request.method === "OPTIONS") {
-        return new Response(null, { status: 204 });
-      }
-      if (request.method !== "POST") {
-        return jsonResponse({ code: "METHOD_NOT_ALLOWED", error: "Método no permitido." }, 405, {
-          allow: "POST, OPTIONS",
-        });
-      }
-      return handleModify(request, env);
-    }
+    if (url.pathname === "/api/modify" || url.pathname === "/api/budget") {
+      const originCheck = checkAllowedOrigin(request, url, env);
+      const corsHeaders: Record<string, string> =
+        originCheck.allowed && originCheck.origin
+          ? {
+              "access-control-allow-origin": originCheck.origin,
+              "access-control-allow-methods": "POST, OPTIONS",
+              "access-control-allow-headers": "content-type",
+              vary: "Origin",
+            }
+          : {};
 
-    if (url.pathname === "/api/budget") {
       if (request.method === "OPTIONS") {
-        return new Response(null, { status: 204 });
+        if (!originCheck.allowed) {
+          return new Response(null, { status: 403 });
+        }
+        return new Response(null, { status: 204, headers: corsHeaders });
       }
+
       if (request.method !== "POST") {
         return jsonResponse({ code: "METHOD_NOT_ALLOWED", error: "Método no permitido." }, 405, {
           allow: "POST, OPTIONS",
+          ...corsHeaders,
         });
       }
-      return handleBudget(request, env);
+
+      if (!originCheck.allowed) {
+        const ipHash = await hashClientIp(request);
+        console.warn(
+          JSON.stringify({
+            event: "origin_blocked",
+            path: url.pathname,
+            origin: originCheck.origin,
+            ipHash,
+          })
+        );
+        return jsonResponse(
+          { code: "FORBIDDEN_ORIGIN", error: "Origen no autorizado para usar esta API." },
+          403
+        );
+      }
+
+      const endpoint = url.pathname === "/api/modify" ? "modify" : "budget";
+      const rate = await checkRateLimit(
+        request,
+        endpoint,
+        endpoint === "modify"
+          ? { perMin: modifyPerMin, perDay: modifyPerDay }
+          : { perMin: budgetPerMin, perDay: budgetPerDay },
+        ctx
+      );
+      if (!rate.ok) {
+        return rate.response;
+      }
+
+      const res =
+        endpoint === "modify" ? await handleModify(request, env) : await handleBudget(request, env);
+      const merged = new Headers(res.headers);
+      for (const [k, v] of Object.entries({ ...corsHeaders, ...rate.headers })) {
+        merged.set(k, v);
+      }
+      return new Response(res.body, { status: res.status, headers: merged });
     }
 
     return new Response("Not found", { status: 404 });
   },
-} satisfies ExportedHandler<Env>;
+} satisfies ExportedHandler<WorkerEnv>;
