@@ -1,5 +1,6 @@
 import { ArrowUpRight, ShieldCheck } from "lucide-react";
 import { translations, type Lang } from "../i18n/translations";
+import { SupportPill } from "./SupportPrompt";
 
 export function Footer({ lang }: { lang: Lang }) {
   const t = translations[lang];
@@ -16,6 +17,14 @@ export function Footer({ lang }: { lang: Lang }) {
           <p className="max-w-2xl text-xs leading-relaxed text-zinc-600 sm:text-sm dark:text-zinc-400">
             {t.footerPrivacy}
           </p>
+          <SupportPill
+            lang={lang}
+            appName="ModiNauta"
+            placement="footer_pill"
+            menuDirection="up"
+            menuAlign="center"
+            className="mt-2"
+          />
         </div>
 
         <div>
