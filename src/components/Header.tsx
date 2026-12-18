@@ -1,5 +1,6 @@
 import { Home, Moon, Sparkles, Sun } from "lucide-react";
 import { translations, type Lang } from "../i18n/translations";
+import { SupportPill } from "./SupportPrompt";
 
 interface HeaderProps {
   lang: Lang;
@@ -68,8 +69,9 @@ export function Header({
           </span>
         </button>
 
-        {/* Right: ES|EN toggle + Theme toggle */}
+        {/* Right: Support pill + ES|EN toggle + Theme toggle */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <SupportPill lang={lang} appName="ModiNauta" className="hidden md:inline-flex" />
           <div
             className="inline-flex items-center rounded-full border border-zinc-200 bg-zinc-100 p-0.5 text-[11px] font-semibold sm:text-xs dark:border-zinc-800 dark:bg-zinc-900"
             role="group"

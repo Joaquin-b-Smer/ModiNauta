@@ -8,6 +8,7 @@ import { Header } from "./components/Header";
 import { InfoBanner } from "./components/InfoBanner";
 import { PresetGrid } from "./components/PresetGrid";
 import { SmartDropzone } from "./components/SmartDropzone";
+import { SupportToast, triggerSupportPrompt } from "./components/SupportPrompt";
 import { getDemoBudget } from "./data/demoBudget";
 import { MODIFICATION_PRESETS, type ModificationPreset } from "./data/presets";
 import { translations, type Lang } from "./i18n/translations";
@@ -358,6 +359,7 @@ export default function App() {
       setActiveVersion(newVersion);
       setHistory((prev) => [newVersion, ...prev.filter((v) => !v.isExample)].slice(0, 8));
       setIsExampleMode(false);
+      triggerSupportPrompt(2200);
     } catch {
       setError(translations[lang].editor.errorNetwork);
     } finally {
@@ -634,6 +636,14 @@ export default function App() {
       </main>
 
       <Footer lang={lang} />
+      <SupportToast
+        lang={lang}
+        appName="ModiNauta"
+        titleEs="¡Tu diseño con IA está listo!"
+        titleEn="Your AI makeover is ready!"
+        bodyEs="Ayudanos a mantener la IA gratuita, rápida y sin guardar tus fotos."
+        bodyEn="Help us keep this AI fast, free, and without storing your photos."
+      />
     </div>
   );
 }

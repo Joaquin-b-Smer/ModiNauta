@@ -24,6 +24,7 @@ import {
 } from "../lib/imageUtils";
 import { BeforeAfterSlider } from "./BeforeAfterSlider";
 import { PresetIcon } from "./PresetIcon";
+import { SupportInlineHint, triggerSupportPrompt } from "./SupportPrompt";
 
 export interface SessionVersion {
   id: string;
@@ -118,6 +119,7 @@ export function EditorWorkspace({
   const handleDownload = () => {
     if (!activeVersion) return;
     downloadDataUrl(activeVersion.afterUrl, `modinauta-${activeVersion.id.slice(0, 8)}.jpg`);
+    triggerSupportPrompt(1500);
   };
 
   const handleShare = async () => {
@@ -212,6 +214,14 @@ export function EditorWorkspace({
                 <div className="mt-5 h-1.5 w-48 overflow-hidden rounded-full bg-zinc-800">
                   <div className="animate-pulse-bar h-full w-full origin-center rounded-full bg-[#FACC15]" />
                 </div>
+                <SupportInlineHint
+                  lang={lang}
+                  appName="ModiNauta"
+                  forceDark
+                  className="mt-4 max-w-xs"
+                  messageEs="Mantener la IA gratis y sin guardar tus fotos es posible si"
+                  messageEn="Keeping this AI free without storing your photos works when you"
+                />
               </div>
             )}
           </div>
