@@ -111,6 +111,14 @@ export function Header({
           </button>
         </div>
       </div>
+
+      {/* Slim mobile bar with Donate */}
+      <div className="flex items-center justify-between gap-2 border-t border-zinc-200/70 px-3 py-1.5 md:hidden dark:border-zinc-800/70">
+        <span className="truncate text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+          {lang === "en" ? "Free AI · No photos stored" : "IA gratis · Sin guardar fotos"}
+        </span>
+        <SupportPill lang={lang} appName="ModiNauta" placement="mobile_header_pill" />
+      </div>
     </header>
   );
 }
