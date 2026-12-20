@@ -65,16 +65,42 @@ export function Footer({ lang }: { lang: Lang }) {
           </div>
         </div>
 
-        <div className="flex flex-col items-center justify-between gap-2 border-t border-zinc-200/70 pt-6 text-xs text-zinc-500 sm:flex-row dark:border-zinc-800/80 dark:text-zinc-400">
+        <div className="flex flex-col items-center justify-between gap-3 border-t border-zinc-200/70 pt-6 text-xs text-zinc-500 sm:flex-row dark:border-zinc-800/80 dark:text-zinc-400">
           <span>{t.footerCopyright}</span>
-          <a
-            href={`https://joapps.com.ar${langSuffix}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-semibold transition hover:text-zinc-900 dark:hover:text-[#FACC15]"
-          >
-            joapps.com.ar
-          </a>
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+            <a
+              href={lang === "en" ? "https://joapps.com.ar/en/privacy" : "https://joapps.com.ar/privacidad"}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="transition hover:text-zinc-900 dark:hover:text-[#FACC15]"
+            >
+              {lang === "en" ? "Privacy" : "Privacidad"}
+            </a>
+            <a
+              href={lang === "en" ? "https://joapps.com.ar/en/terms" : "https://joapps.com.ar/terminos"}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="transition hover:text-zinc-900 dark:hover:text-[#FACC15]"
+            >
+              {lang === "en" ? "Terms" : "Términos"}
+            </a>
+            <a
+              href={`https://joapps.com.ar${langSuffix}#contacto`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="transition hover:text-zinc-900 dark:hover:text-[#FACC15]"
+            >
+              {lang === "en" ? "Contact" : "Contacto"}
+            </a>
+            <a
+              href={`https://joapps.com.ar${langSuffix}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold transition hover:text-zinc-900 dark:hover:text-[#FACC15]"
+            >
+              joapps.com.ar
+            </a>
+          </div>
         </div>
       </div>
     </footer>
